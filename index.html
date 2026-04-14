@@ -1,0 +1,354 @@
+<!DOCTYPE html>
+<html lang="fa">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>BTVM 8.0.2</title>
+
+<style>
+body{
+  margin:0;
+  background:#000;
+  overflow:hidden;
+  font-family:sans-serif;
+  height:100dvh;
+}
+.grid{
+  display:grid;
+  gap:6px;
+  width:100vw;
+  height:100dvh;
+  padding:6px;
+  box-sizing:border-box;
+}
+.player{
+  position:relative;
+  background:#000;
+  border:3px solid #333;
+  overflow:hidden;
+}
+.player.active{
+  border-color:#00ff00;
+  box-shadow:0 0 10px #00ff00;
+}
+.player.fullscreen{
+  position:fixed;
+  top:0;
+  left:0;
+  width:100vw;
+  height:100dvh;
+  z-index:9999;
+  background:#000;
+}
+video{
+  width:100%;
+  height:100%;
+  object-fit:contain;
+  background:#000;
+}
+.ui{
+  position:absolute;
+  top:8px;
+  left:8px;
+  z-index:10;
+}
+select{
+  background:rgba(0,0,0,.7);
+  color:#fff;
+  border:1px solid #666;
+  border-radius:8px;
+  padding:4px 8px;
+  font-size:13px;
+}
+.settingsBtn{
+  position:fixed;
+  top:10px;
+  right:10px;
+  background:rgba(0,0,0,.6);
+  color:#fff;
+  border:1px solid #666;
+  border-radius:10px;
+  padding:8px 12px;
+  font-size:18px;
+  z-index:1000;
+  cursor:pointer;
+}
+.settingsMenu{
+  position:fixed;
+  top:50px;
+  right:10px;
+  background:#111;
+  border:2px solid #333;
+  border-radius:10px;
+  padding:10px;
+  display:none;
+  z-index:1000;
+  min-width:160px;
+}
+.settingsMenu button{
+  display:block;
+  width:100%;
+  margin:4px 0;
+  padding:10px;
+  border:none;
+  background:#333;
+  color:#fff;
+  border-radius:6px;
+  font-size:15px;
+  cursor:pointer;
+  text-align:right;
+}
+.loader{
+  position:absolute;
+  top:50%;
+  left:50%;
+  transform:translate(-50%,-50%);
+  width:40px;
+  height:40px;
+  border:4px solid #444;
+  border-top:4px solid #00ff00;
+  border-radius:50%;
+  animation:spin 1s linear infinite;
+  z-index:5;
+  display:none;
+}
+@keyframes spin{
+  0%{transform:translate(-50%,-50%) rotate(0deg)}
+  100%{transform:translate(-50%,-50%) rotate(360deg)}
+}
+</style>
+</head>
+
+<body>
+
+<button class="settingsBtn" onclick="toggleMenu()">⚙</button>
+
+<div id="menu" class="settingsMenu">
+  <button onclick="setInternet('local')">اینترنت</button>
+  <button onclick="setInternet('global')">اینترنت ملی</button>
+  <button onclick="setGrid(1)">1 کانال</button>
+  <button onclick="setGrid(4)">4 کانال</button>
+  <button onclick="setGrid(9)">9 کانال</button>
+  <button onclick="setGrid(16)">16 کانال</button>
+
+ <button onclick="clearCache()">پاک کردن کش</button>
+<div style="text-align:center;margin-top:8px;font-size:12px;color:#aaa;">
+BTVM 8.0.2
+</div>
+</div>
+
+<div id="grid" class="grid"></div>
+
+<script>
+let gridMode=parseInt(localStorage.getItem("gridMode"))||4
+let internetMode=localStorage.getItem("internetMode")||"local"
+let savedChannels=JSON.parse(localStorage.getItem("channels")||"[]")
+
+let fullscreenIndex=null
+const grid=document.getElementById("grid")
+
+const localStreams=[
+{name:"الاولی",url:"https://63b03f7689049.streamlock.net/live/_definst_/1tv/playlist.m3u8"},
+{name:"آی نیوز",url:"https://63b03f7689049.streamlock.net/live/_definst_/34/playlist.m3u8"},
+{name:"الاتجاه",url:"https://63b03f7689049.streamlock.net/live/_definst_/33/playlist.m3u8"},
+{name:"الغدیر",url:"https://63b03f7689049.streamlock.net/live/_definst_/2/playlist.m3u8"},
+{name:"النجبا",url:"https://63b03f7689049.streamlock.net/live/_definst_/3/playlist.m3u8"},
+{name:"الایام",url:"https://63b03f7689049.streamlock.net/live/_definst_/6/playlist.m3u8"},
+{name:"العهد",url:"https://63b03f7689049.streamlock.net/live/_definst_/7/playlist.m3u8"},
+{name:"شهاب",url:"https://63b03f7689049.streamlock.net/live/_definst_/67/playlist.m3u8"},
+{name:"آفاق",url:"https://63b03f7689049.streamlock.net/live/_definst_/1/playlist.m3u8"},
+{name:"الاتحاد",url:"https://63b03f7689049.streamlock.net/live/_definst_/30/playlist.m3u8"},
+{name:"الثقلین",url:"https://63b03f7689049.streamlock.net/live/_definst_/16/playlist.m3u8"},
+{name:"هدهد",url:"https://63b03f7689049.streamlock.net/live/_definst_/17/playlist.m3u8"},
+{name:"الاشراق",url:"https://63b03f7689049.streamlock.net/live/_definst_/19/playlist.m3u8"},
+{name:"نبا",url:"https://63b03f7689049.streamlock.net/live/_definst_/20/playlist.m3u8"},
+{name:"النعیم",url:"https://63b03f7689049.streamlock.net/live/_definst_/22/playlist.m3u8"},
+{name:"المیادین",url:"https://63b03f7689049.streamlock.net/live/_definst_/66/playlist.m3u8"},
+
+{name:"BBC",url:"https://vs-hls-pushb-ww-live.akamaized.net/x=4/i=urn:bbc:pips:service:bbc_persian_tv/pc_hd_abr_v2.m3u8"},
+{name:"VOA",url:"https://voa-ingest.akamaized.net/hls/live/2033876/tvmc07/playlist.m3u8"},
+{name:"Iran int1",url:"https://dev-live.livetvstream.co.uk/LS-63503-4/index.m3u8"},
+{name:"Al arabiya",url:"https://live.alarabiya.net/alarabiapublish/alarabiya.smil/playlist.m3u8"},
+{name:"Al Jazeera",url:"https://live-hls-apps-aja-fa.getaj.net/AJA/index.m3u8"}
+
+
+]
+
+const globalStreams=[
+{name:"الایام",url:"https://live.epress.ir/btv/a1/playlist.m3u8"},
+{name:"آفاق",url:"https://live.epress.ir/btv/a2/playlist.m3u8"},
+{name:"العهد",url:"https://live.epress.ir/btv/a3/playlist.m3u8"},
+{name:"الانوار2",url:"https://live.epress.ir/btv/a4/playlist.m3u8"},
+{name:"آی نیوز",url:"https://live.epress.ir/btv/a5/playlist.m3u8"},
+{name:"الاتجاه",url:"https://live.epress.ir/btv/a6/playlist.m3u8"},
+{name:"الجنوب",url:"https://live.epress.ir/btv/a7/playlist.m3u8"},
+{name:"المسیره",url:"https://live.epress.ir/btv/a8/playlist.m3u8"},
+{name:"ساحات",url:"https://live.epress.ir/btv/a9/playlist.m3u8"},
+{name:"نبا",url:"https://live.epress.ir/btv/a10/playlist.m3u8"},
+{name:"المیادین",url:"https://live.epress.ir/btv/a11/playlist.m3u8"},
+{name:"الاشراق",url:"https://live.epress.ir/btv/a12/playlist.m3u8"},
+{name:"تمدن",url:"https://live.epress.ir/btv/a13/playlist.m3u8"},
+{name:"القدس",url:"https://live.epress.ir/btv/a14/playlist.m3u8"},
+{name:"اون درد",url:"https://live.epress.ir/btv/a15/playlist.m3u8"},
+{name:"اینتر",url:"https://live.epress.ir/btv/a16/playlist.m3u8"}
+
+
+]
+
+function getStreams(){
+  return internetMode==="local"?localStreams:globalStreams
+}
+
+function loadVideo(v, url){
+  v.src = url
+  v.load()
+  const p = v.play()
+  if (p) p.catch(()=>{})
+  function retry(){
+    if (!v.paused && v.readyState > 2) return
+    setTimeout(()=>{
+      v.src = url
+      v.load()
+      v.play().catch(()=>{})
+    }, 5000)
+  }
+  v.onerror = retry
+  v.onstalled = retry
+  v.onabort = retry
+  v.onended = retry
+
+  let freezeTimer
+  let lastTime = 0
+
+  function startFreezeCheck(){
+    clearInterval(freezeTimer)
+    freezeTimer = setInterval(()=>{
+      if(v.currentTime === lastTime){
+        retry()
+      }
+      lastTime = v.currentTime
+    }, 9000)
+  }
+
+  startFreezeCheck()
+
+
+}
+
+function build(){
+  grid.innerHTML=""
+  let cols=Math.sqrt(gridMode)
+  grid.style.gridTemplateColumns=`repeat(${cols},1fr)`
+  grid.style.gridTemplateRows=`repeat(${cols},1fr)`
+  let streams=getStreams()
+  for(let i=0;i<gridMode;i++){
+    setTimeout(()=>{
+      let p=document.createElement("div")
+      p.className="player"
+      let v=document.createElement("video")
+      v.autoplay=true
+      v.muted=true
+      v.playsInline=true
+      let ch=savedChannels[i]??i%streams.length
+      loadVideo(v,streams[ch].url)
+      let clickTimer=null
+      v.addEventListener("click",()=>{
+        if(clickTimer){
+          clearTimeout(clickTimer)
+          clickTimer=null
+          toggleFullscreen(p,v,i)
+          return
+        }
+        clickTimer=setTimeout(()=>{
+          document.getElementById("menu").style.display="none"
+          if(!v.muted){
+            v.muted=true
+            p.classList.remove("active")
+          }else{
+            document.querySelectorAll("video").forEach(x=>x.muted=true)
+            document.querySelectorAll(".player").forEach(x=>x.classList.remove("active"))
+            v.muted=false
+            p.classList.add("active")
+          }
+          clickTimer=null
+        },250)
+      })
+      let ui=document.createElement("div")
+      ui.className="ui"
+      let sel=document.createElement("select")
+      streams.forEach((s,j)=>{
+        let o=document.createElement("option")
+        o.value=j
+        o.text=s.name
+        sel.appendChild(o)
+      })
+      sel.value=ch
+      sel.onchange=()=>{
+        savedChannels[i]=parseInt(sel.value)
+        localStorage.setItem("channels",JSON.stringify(savedChannels))
+        loadVideo(v,streams[sel.value].url)
+      }
+      ui.appendChild(sel)
+      p.appendChild(v)
+      p.appendChild(ui)
+      grid.appendChild(p)
+    },i*400)
+  }
+}
+
+function toggleFullscreen(p,v,i){
+  document.querySelectorAll("video").forEach(x=>x.muted=true)
+  if(fullscreenIndex===i){
+    p.classList.remove("fullscreen")
+    v.muted=true
+    fullscreenIndex=null
+  }else{
+    document.querySelectorAll(".player").forEach(x=>x.classList.remove("fullscreen"))
+    p.classList.add("fullscreen")
+    v.muted=false
+    p.classList.add("active")
+    fullscreenIndex=i
+  }
+}
+function setGrid(n){
+  gridMode=n
+  localStorage.setItem("gridMode",gridMode)
+  build()
+}
+function setInternet(mode){
+  internetMode=mode
+  localStorage.setItem("internetMode",internetMode)
+  build()
+}
+function toggleMenu(){
+  let m=document.getElementById("menu")
+  m.style.display=m.style.display==="block"?"none":"block"
+}
+function clearCache(){
+  localStorage.clear()
+  location.reload()
+}
+function init(){
+  build()
+  document.addEventListener("keydown",(e)=>{
+    if(e.key==="f"){
+      let players=document.querySelectorAll(".player")
+      let index=fullscreenIndex!=null?fullscreenIndex:0
+      toggleFullscreen(players[index],players[index].querySelector("video"),index)
+    }
+    if(e.key>="1"&&e.key<="9"){
+      let num=parseInt(e.key)
+      if(num<=gridMode){
+        let players=document.querySelectorAll(".player")
+        let p=players[num-1]
+        let v=p.querySelector("video")
+        toggleFullscreen(p,v,num-1)
+      }
+    }
+  })
+}
+window.onload=init
+</script>
+
+</body>
+</html>
