@@ -4,6 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>BTVM V8.0.5</title>
+<script src="https://cdn.jsdelivr.net/npm/hls.js@1.6.15/dist/hls.min.js"></script>
 
 <style>
 body{
@@ -271,6 +272,10 @@ function build() {
   grid.querySelectorAll("video").forEach(v => {
     if (v._retryTimer) clearTimeout(v._retryTimer);
     if (v._freezeTimer) clearInterval(v._freezeTimer);
+    if (v._hls) {
+      try { v._hls.destroy(); } catch (_) {}
+      v._hls = null;
+    }
     v.pause();
     v.removeAttribute("src");
     v.load();
@@ -367,15 +372,14 @@ function build() {
 
 // ---------------- VIDEO PLAYBACK / RECOVERY ----------------
 
-function loadVideo(video, url, loader) {
-  if (video._retryTimer) {
-    clearTimeout(video._retryTimer);
-    video._retryTimer = null;
-  }
 
-  if (video._freezeTimer) {
-    clearInterval(video._freezeTimer);
-    video._freezeTimer = null;
+function loadVideo(video, url, loader) {
+  if (video._retryTimer) clearTimeout(video._retryTimer);
+  if (video._freezeTimer) clearInterval(video._freezeTimer);
+
+  if (video._hls) {
+    try { video._hls.destroy(); } catch(e) {}
+    video._hls = null;
   }
 
   video._streamUrl = url;
@@ -386,30 +390,18 @@ function loadVideo(video, url, loader) {
 
   function scheduleRecovery() {
     if (recoveryScheduled || video._streamUrl !== url) return;
-
     recoveryScheduled = true;
 
     video._retryTimer = setTimeout(() => {
-      video._retryTimer = null;
       recoveryScheduled = false;
-
-      if (video._streamUrl !== url) return;
-
-      lastProgressAt = Date.now();
-
-      try {
-        video.src = url;
-        video.load();
-        const promise = video.play();
-        if (promise) promise.catch(() => {});
-      } catch (_) {}
+      video._retryTimer = null;
+      if (video._streamUrl === url) loadVideo(video, url, loader);
     }, 10000);
   }
 
   video.onerror = scheduleRecovery;
   video.onstalled = scheduleRecovery;
   video.onended = scheduleRecovery;
-  video.onabort = null;
 
   video.onplaying = () => {
     if (loader) loader.style.display = "none";
@@ -419,12 +411,50 @@ function loadVideo(video, url, loader) {
     if (loader) loader.style.display = "block";
   };
 
-  try {
+  video.pause();
+  video.removeAttribute("src");
+  video.load();
+
+  if (window.Hls && Hls.isSupported()) {
+    const hls = new Hls({
+      enableWorker: true,
+      lowLatencyMode: true,
+      backBufferLength: 30,
+      maxBufferLength: 30
+    });
+
+    video._hls = hls;
+
+    hls.on(Hls.Events.ERROR, (event, data) => {
+      if (video._streamUrl !== url || video._hls !== hls || !data.fatal) return;
+
+      if (data.type === Hls.ErrorTypes.NETWORK_ERROR) {
+        hls.startLoad();
+      } else if (data.type === Hls.ErrorTypes.MEDIA_ERROR) {
+        hls.recoverMediaError();
+      } else {
+        scheduleRecovery();
+      }
+    });
+
+    hls.on(Hls.Events.MEDIA_ATTACHED, () => {
+      if (video._hls === hls && video._streamUrl === url)
+        hls.loadSource(url);
+    });
+
+    hls.on(Hls.Events.MANIFEST_PARSED, () => {
+      if (video._hls === hls && video._streamUrl === url)
+        video.play().catch(() => {});
+    });
+
+    hls.attachMedia(video);
+
+  } else if (video.canPlayType("application/vnd.apple.mpegurl")) {
     video.src = url;
-    video.load();
-    const promise = video.play();
-    if (promise) promise.catch(() => {});
-  } catch (_) {}
+    video.play().catch(() => {});
+  } else {
+    console.error("HLS is not supported");
+  }
 
   let lastTime = video.currentTime || 0;
 
@@ -442,16 +472,11 @@ function loadVideo(video, url, loader) {
       }
 
       lastTime = current;
-    } else if (Date.now() - lastProgressAt >= 10000) {
-      scheduleRecovery();
-      lastProgressAt = Date.now();
     }
   }, 1000);
 
-  // با دریافت پیشرفت واقعی، تلاش مجدد در صف لغو می‌شود.
   video.addEventListener("timeupdate", () => {
     if (video._streamUrl !== url) return;
-
     lastProgressAt = Date.now();
 
     if (video._retryTimer) {
@@ -462,6 +487,7 @@ function loadVideo(video, url, loader) {
     recoveryScheduled = false;
   });
 }
+
 
 // ---------------- FULLSCREEN ----------------
 
