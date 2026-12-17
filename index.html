@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>BTVM V8.0.5</title>
+<title>BTVM V8.0.6</title>
 <script src="https://cdn.jsdelivr.net/npm/hls.js@1.6.15/dist/hls.min.js"></script>
 
 <style>
@@ -136,13 +136,13 @@ select option{
 <button class="settingsBtn" onclick="toggleMenu()">⚙</button>
 
 <div id="menu" class="settingsMenu">
-  <button onclick="setInternet('public')">شبکه های عمومی</button>
-  <button onclick="setInternet('vip')">VIP</button>
-  <button onclick="setGrid(1)">1 کانال</button>
-  <button onclick="setGrid(4)">4 کانال</button>
-  <button onclick="setGrid(9)">9 کانال</button>
-  <button onclick="setGrid(16)">16 کانال</button>
-  <button onclick="clearCache()">پاک کردن کش</button>
+  <button onclick="setInternet('public')">Public Channels</button>
+  <button onclick="setInternet('vip')">VIP Channels</button>
+  <button onclick="setGrid(1)">1 Frame</button>
+  <button onclick="setGrid(4)">4 Frame</button>
+  <button onclick="setGrid(9)">9 Frame</button>
+  <button onclick="setGrid(16)">16 Frame</button>
+  <button onclick="clearCache()">Clear Cache</button>
 </div>
 
 <div id="grid" class="grid"></div>
@@ -185,7 +185,7 @@ function authorizeVIP() {
     return true;
   }
 
-  const password = prompt("رمز عبور VIP را وارد کنید:");
+  const password = prompt("Enter the password:");
 
   if (password === VIP_PASSWORD) {
     sessionStorage.setItem("vipUnlocked", "yes");
@@ -193,7 +193,7 @@ function authorizeVIP() {
   }
 
   if (password !== null) {
-    alert("رمز عبور اشتباه است");
+    alert("The password is incorrect.");
   }
 
   return false;
